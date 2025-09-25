@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Emotion Detection</title>
+    <meta name="viewport" content="width=700, initial-scale=1">
+    <style>
+        body {
+            background: #f4f6fb;
+            font-family: 'Segoe UI', Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+        h1 {
+            margin-top: 40px;
+            color: #2563eb;
+            font-size: 2.2em;
+            letter-spacing: 1px;
+        }
+        .container {
+            display: flex;
+            flex-direction: row;
+            align-items: flex-start;
+            margin-top: 30px;
+            gap: 40px;
+            background: #fff;
+            border-radius: 18px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.10);
+            padding: 32px 40px;
+        }
+        .video-section {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .video-canvas-wrapper {
+            position: relative;
+            width: 640px;
+            height: 480px;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            background: #eaf0fa;
+            border-radius: 14px;
+            box-shadow: 0 2px 12px rgba(79,140,255,0.08);
+            margin-bottom: 18px;
+            overflow: hidden;
+        }
+        #video, #canvas {
+            border-radius: 14px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+            margin: 0;
+        }
+        #capture, #startCamera {
+            margin-top: 18px;
+            padding: 12px 32px;
+            background: #4f8cff;
+            color: #fff;
+            border: none;
+            border-radius: 8px;
+            font-size: 1.1em;
+            cursor: pointer;
+            transition: background 0.2s, box-shadow 0.2s;
+            box-shadow: 0 2px 8px rgba(79,140,255,0.10);
+        }
+        #capture:hover, #startCamera:hover {
+            background: #2563eb;
+            box-shadow: 0 4px 16px rgba(79,140,255,0.15);
+        }
+        #imageInput {
+            margin: 18px 0 6px 0;
+            padding: 8px 0;
+            font-size: 1em;
+            border-radius: 6px;
+            border: 1px solid #c3dafe;
+            background: #f8fafc;
+            color: #333;
+            width: 100%;
+            max-width: 320px;
+            transition: border 0.2s;
+        }
+        #imageInput:focus {
+            border: 1.5px solid #4f8cff;
+            outline: none;
+        }
+        #image-message {
+            color: #4f8cff;
+            font-size: 1em;
+            margin-bottom: 10px;
+            margin-top: -8px;
+        }
+        #result-box {
+            min-width: 260px;
+            min-height: 240px;
+            background: #f8fafc;
+            border-radius: 14px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 32px 24px;
+        }
+        #result {
+            font-size: 1.3em;
+            color: #222;
+            min-height: 2em;
+            text-align: center;
+        }
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #4f8cff;
+            border-radius: 50%;
+            width: 32px;
+            height: 32px;
+            animation: spin 1s linear infinite;
+            display: inline-block;
+            vertical-align: middle;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg);}
+            100% { transform: rotate(360deg);}
+        }
+        @media (max-width: 1100px) {
+            .container {
+                flex-direction: column;
+                align-items: center;
+                padding: 24px 8px;
+            }
+            .video-canvas-wrapper {
+                width: 96vw;
+                max-width: 98vw;
+                height: auto;
+                min-height: 240px;
+            }
+        }
+        @media (max-width: 700px) {
+            .container {
+                padding: 8px 2vw;
+            }
+            .video-canvas-wrapper {
+                width: 98vw;
+                height: auto;
+                min-height: 180px;
+            }
+            #video, #canvas {
+                width: 98vw !important;
+                height: auto !important;
+                min-height: 180px;
+            }
+        }
+    </style>
+    <script defer src="https://cdn.jsdelivr.net/npm/face-api.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+</head>
+<body>
+    <h1>Emotion Detection from Webcam or Image</h1>
+    <div class="container">
+        <div class="video-section">
+            <button type="button" id="startCamera">Start Camera</button>
+            <div class="video-canvas-wrapper">
+                <video id="video" width="640" height="480" autoplay style="position:absolute;top:0;left:0;"></video>
+                <canvas id="canvas" width="640" height="480" style="display:none;position:absolute;top:0;left:0;"></canvas>
+            </div>
+            <button type="button" id="capture">Capture</button>
+            <div style="margin: 20px 0 8px 0; font-weight: bold; color:#888;">OR</div>
+            <input type="file" id="imageInput" accept="image/*">
+            <div id="image-message">Press to select image</div>
+        </div>
+        <div id="result-box">
+            <div id="result">Result will appear here</div>
+        </div>
+    </div>
+    <form id="uploadForm" method="POST" enctype="multipart/form-data" action="/predict" style="display:none;">
+        <input type="file" id="imageInput" name="image">
+    </form>
+    <script>
+    const ZOOM_FACTOR = 1.5; // Change this value for more/less zoom
+    let liveZoom = true; // Set to true to enable live zoom preview
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const captureBtn = document.getElementById('capture');
+    const resultDiv = document.getElementById('result');
+    const imageInput = document.getElementById('imageInput');
+    const startCameraBtn = document.getElementById('startCamera');
+    const videoCanvasWrapper = document.querySelector('.video-canvas-wrapper');
+
+    let captured = false;
+    let faceCanvas; // For drawing face box
+
+    // Load face-api.js models (do not start camera automatically)
+    Promise.all([
+        faceapi.nets.tinyFaceDetector.loadFromUri('https://justadudewhohacks.github.io/face-api.js/models')
+    ]);
+
+    startCameraBtn.onclick = function() {
+        startCameraBtn.style.display = "none";
+        videoCanvasWrapper.style.display = "flex";
+        startVideo();
+    };
+
+    function startVideo() {
+        navigator.mediaDevices.getUserMedia({ video: true })
+            .then(stream => { 
+                video.srcObject = stream; 
+                video.onloadedmetadata = () => {
+                    video.play();
+                    // Hide video, show canvas for live preview
+                    video.style.display = "none";
+                    canvas.style.display = "block";
+                    liveZoom = true;
+                    drawZoomedVideo();
+                };
+            })
+            .catch(err => {
+                resultDiv.innerHTML = '<span style="color:red">Could not access camera: ' + err.message + '</span>';
+            });
+    }
+
+    video.addEventListener('play', () => {
+        // Create overlay canvas for face box
+        if (!faceCanvas) {
+            faceCanvas = document.createElement('canvas');
+            faceCanvas.width = video.width;
+            faceCanvas.height = video.height;
+            faceCanvas.style.position = 'absolute';
+            faceCanvas.style.top = '0';
+            faceCanvas.style.left = '0';
+            faceCanvas.style.pointerEvents = 'none';
+            video.parentNode.appendChild(faceCanvas);
+        }
+        const displaySize = { width: video.width, height: video.height };
+        faceapi.matchDimensions(faceCanvas, displaySize);
+
+        async function detectFace() {
+            if (video.paused || video.ended) return;
+            const detections = await faceapi.detectAllFaces(video, new faceapi.TinyFaceDetectorOptions());
+            const resized = faceapi.resizeResults(detections, displaySize);
+            const ctx = faceCanvas.getContext('2d');
+            ctx.clearRect(0, 0, faceCanvas.width, faceCanvas.height);
+            resized.forEach(det => {
+                ctx.strokeStyle = '#4f8cff';
+                ctx.lineWidth = 3;
+                ctx.strokeRect(det.box.x, det.box.y, det.box.width, det.box.height);
+            });
+            requestAnimationFrame(detectFace);
+        }
+        detectFace();
+    });
+
+    function drawZoomedVideo() {
+        if (!liveZoom || video.paused || video.ended) return;
+        const ctx = canvas.getContext('2d');
+        const vw = video.videoWidth;
+        const vh = video.videoHeight;
+        const cw = canvas.width;
+        const ch = canvas.height;
+        const zoomW = vw / ZOOM_FACTOR;
+        const zoomH = vh / ZOOM_FACTOR;
+        const sx = (vw - zoomW) / 2;
+        const sy = (vh - zoomH) / 2;
+        ctx.clearRect(0, 0, cw, ch);
+        ctx.drawImage(video, sx, sy, zoomW, zoomH, 0, 0, cw, ch);
+        requestAnimationFrame(drawZoomedVideo);
+    }
+
+    captureBtn.onclick = function(event) {
+        event.preventDefault();
+        if (!captured) {
+            liveZoom = false;
+            // Digital zoom: crop the center of the video and scale to canvas
+            const ctx = canvas.getContext('2d');
+            const vw = video.videoWidth;
+            const vh = video.videoHeight;
+            const cw = canvas.width;
+            const ch = canvas.height;
+            const zoomW = vw / ZOOM_FACTOR;
+            const zoomH = vh / ZOOM_FACTOR;
+            const sx = (vw - zoomW) / 2;
+            const sy = (vh - zoomH) / 2;
+            ctx.clearRect(0, 0, cw, ch);
+            ctx.drawImage(video, sx, sy, zoomW, zoomH, 0, 0, cw, ch);
+
+            video.style.display = "none";
+            canvas.style.display = "block";
+            video.pause();
+            if (faceCanvas) faceCanvas.style.display = "none";
+            // Show loader
+            resultDiv.innerHTML = '<span class="loader"></span> <span>Detecting emotion...</span>';
+            canvas.toBlob(function(blob) {
+                let formData = new FormData();
+                formData.append('image', blob, 'webcam.png');
+                fetch('http://127.0.0.1:5000/predict', {
+                    method: 'POST',
+                    body: formData
+                })
+                .then(response => response.text())
+                .then(data => {
+                    resultDiv.innerHTML = `<strong>Prediction:</strong> <span style="color:#4f8cff">${data}</span>`;
+                    captureBtn.textContent = "Recapture";
+                    captured = true;
+                })
+                .catch(() => {
+                    resultDiv.innerHTML = '<span style="color:red">Error: Could not get prediction.</span>';
+                });
+            }, 'image/png');
+        } else {
+            // Switch back to video for recapture
+            video.style.display = "none";
+            canvas.style.display = "block";
+            if (faceCanvas) faceCanvas.style.display = "block";
+            video.play();
+            liveZoom = true;
+            drawZoomedVideo();
+            canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+            resultDiv.innerHTML = "Result will appear here";
+            captureBtn.textContent = "Capture";
+            captured = false;
+        }
+    };
+
+    imageInput.onchange = function(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        resultDiv.innerHTML = '<span class="loader"></span> <span>Detecting emotion...</span>';
+        video.style.display = "none";
+        canvas.style.display = "block";
+        if (faceCanvas) faceCanvas.style.display = "none";
+        captured = false;
+        captureBtn.textContent = "Capture";
+        const ctx = canvas.getContext('2d');
+        const img = new Image();
+        img.onload = function() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        };
+        img.src = URL.createObjectURL(file);
+
+        let formData = new FormData();
+        formData.append('image', file);
+        fetch('http://127.0.0.1:5000/predict', {
+            method: 'POST',
+            body: formData
+        })
+        .then(response => response.text())
+        .then(data => {
+            resultDiv.innerHTML = `<strong>Prediction:</strong> <span style="color:#4f8cff">${data}</span>`;
+        })
+        .catch(() => {
+            resultDiv.innerHTML = '<span style="color:red">Error: Could not get prediction.</span>';
+        });
+    };
+    </script>
+</body>
+</html>

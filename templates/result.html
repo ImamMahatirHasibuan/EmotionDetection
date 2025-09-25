@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Prediction Result</title>
+</head>
+<body>
+    <h2>Prediksi Emosi:</h2>
+    <h3>{{ prediction }}</h3>
+    <img src="{{ url_for('static', filename='uploads/' + image_file) }}" width="200">
+    <br><br>
+    <a href="/">Kembali</a>
+</body>
+</html>
